@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CalBot: Fix-It Relay</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #f3ece1;
+      font-family: 'Nunito', sans-serif;
+    }
+    h1, h2, .font-display { font-family: 'Fredoka', sans-serif; }
+    #game-wrap {
+      position: relative; width: 100vw; height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 25%, #fff9ee 0%, #efe5d5 100%);
+    }
+    canvas {
+      display: block; width: 100%; height: 100%;
+      touch-action: none; cursor: pointer;
+    }
+    .hud-pill {
+      background: rgba(255, 252, 245, 0.92);
+      border: 2.5px solid #2b3a42;
+      box-shadow: 0 3px 0 #2b3a42;
+      backdrop-filter: blur(6px);
+    }
+    .btn-cheer {
+      background: linear-gradient(180deg, #ff9d3b 0%, #f47c20 100%);
+      border: 3px solid #2b3a42;
+      box-shadow: 0 5px 0 #2b3a42, inset 0 2px 0 rgba(255,255,255,0.45);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .btn-cheer:hover { transform: translateY(-1px); box-shadow: 0 6px 0 #2b3a42, inset 0 2px 0 rgba(255,255,255,0.45); }
+    .btn-cheer:active { transform: translateY(3px); box-shadow: 0 2px 0 #2b3a42; }
+    .btn-icon {
+      background: rgba(255,252,245,0.95);
+      border: 2.5px solid #2b3a42;
+      box-shadow: 0 3px 0 #2b3a42;
+      transition: transform 0.08s ease;
+    }
+    .btn-icon:active { transform: translateY(2px); box-shadow: 0 1px 0 #2b3a42; }
+    .card-overlay {
+      background: #fffcf5;
+      border: 4px solid #2b3a42;
+      box-shadow: 0 10px 0 rgba(43,58,66,0.92);
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top Minimalist HUD -->
+    <div id="hud" class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 p-2.5 sm:p-4 opacity-0 transition-opacity duration-200">
+      <div class="flex items-center gap-2">
+        <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Score</span>
+          <span id="hud-score" class="font-display text-lg sm:text-xl font-bold text-[#2b3a42]">0</span>
+        </div>
+        <div id="hud-combo-wrap" class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-1 bg-[#e6fbff] transition-transform duration-150">
+          <span class="font-display text-sm sm:text-base font-bold text-[#0097b2]" id="hud-combo">x1</span>
+        </div>
+      </div>
+
+      <div class="hud-pill rounded-2xl px-4 py-1.5 flex items-center gap-2">
+        <svg class="w-5 h-5 text-[#f47c20]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span id="hud-timer" class="font-display text-lg sm:text-xl font-bold text-[#2b3a42] tabular-nums">60</span>
+      </div>
+
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <div class="hud-pill rounded-2xl px-2.5 py-1.5 flex items-center gap-1" id="hud-hearts">
+          <!-- Hearts rendered dynamically -->
+        </div>
+        <button id="btn-mute" class="btn-icon rounded-xl w-10 h-10 flex items-center justify-center text-[#2b3a42]" title="Mute / Unmute">
+          <svg id="icon-sound-on" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="icon-sound-off" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+        <button id="btn-pause" class="btn-icon rounded-xl w-10 h-10 flex items-center justify-center text-[#2b3a42]" title="Pause">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.5"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="overlay-start" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#2b3a42]/25 backdrop-blur-[2px]">
+      <div class="card-overlay rounded-3xl p-6 sm:p-8 max-w-md w-full text-center flex flex-col items-center gap-4">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#e6f7f9] border-2 border-[#2b3a42] text-xs font-extrabold tracking-wider uppercase text-[#00869e]">
+          Sunny Solarpunk Hub
+        </div>
+        <h1 class="font-display text-3xl sm:text-4xl font-bold text-[#2b3a42] leading-tight">
+          CalBot: <span class="text-[#f47c20]">Fix-It Relay</span>
+        </h1>
+
+        <!-- Compact Visual Icon Legend -->
+        <div class="grid grid-cols-4 gap-2 w-full bg-[#f5efe4] rounded-2xl p-3 border-2 border-[#2b3a42]/20">
+          <div class="flex flex-col items-center gap-1">
+            <div class="w-10 h-10 rounded-xl bg-amber-100 border-2 border-[#2b3a42] flex items-center justify-center text-lg">☕</div>
+            <span class="text-[11px] font-bold text-[#2b3a42]">Espresso</span>
+          </div>
+          <div class="flex flex-col items-center gap-1">
+            <div class="w-10 h-10 rounded-xl bg-cyan-100 border-2 border-[#2b3a42] flex items-center justify-center text-lg">💧</div>
+            <span class="text-[11px] font-bold text-[#2b3a42]">Plants</span>
+          </div>
+          <div class="flex flex-col items-center gap-1">
+            <div class="w-10 h-10 rounded-xl bg-orange-100 border-2 border-[#2b3a42] flex items-center justify-center text-lg">🔧</div>
+            <span class="text-[11px] font-bold text-[#2b3a42]">Fix</span>
+          </div>
+          <div class="flex flex-col items-center gap-1">
+            <div class="w-10 h-10 rounded-xl bg-emerald-100 border-2 border-[#2b3a42] flex items-center justify-center text-lg">👋</div>
+            <span class="text-[11px] font-bold text-[#2b3a42]">Greet</span>
+          </div>
+        </div>
+
+        <p class="text-sm font-bold text-slate-600">
+          Tap stations or tools to queue moves (up to 3) • WASD / Arrows + Space
+        </p>
+
+        <button id="btn-play" class="btn-cheer w-full py-3.5 rounded-2xl font-display text-2xl font-bold text-white tracking-wide">
+          PLAY
+        </button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="overlay-pause" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#2b3a42]/30 backdrop-blur-[2px]">
+      <div class="card-overlay rounded-3xl p-6 max-w-xs w-full text-center flex flex-col items-center gap-4">
+        <h2 class="font-display text-3xl font-bold text-[#2b3a42]">Paused</h2>
+        <button id="btn-resume" class="btn-cheer w-full py-3 rounded-2xl font-display text-xl font-bold text-white">Resume</button>
+        <button id="btn-restart-pause" class="btn-icon w-full py-2.5 rounded-2xl font-display text-lg font-bold text-[#2b3a42]">Restart Shift</button>
+      </div>
+    </div>
+
+    <!-- End Screen Overlay -->
+    <div id="overlay-end" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#2b3a42]/35 backdrop-blur-[2px]">
+      <div class="card-overlay rounded-3xl p-6 sm:p-7 max-w-sm w-full text-center flex flex-col items-center gap-3">
+        <h2 id="end-title" class="font-display text-3xl font-bold text-[#2b3a42]">Shift Complete!</h2>
+        <canvas id="endCalbotCanvas" width="180" height="170" class="w-40 h-36 mx-auto"></canvas>
+        <div class="grid grid-cols-2 gap-3 w-full">
+          <div class="bg-[#f5efe4] rounded-2xl p-3 border-2 border-[#2b3a42]/20">
+            <div class="text-xs font-extrabold uppercase text-slate-500">Score</div>
+            <div id="end-score" class="font-display text-2xl font-bold text-[#f47c20]">0</div>
+          </div>
+          <div class="bg-[#e6f7f9] rounded-2xl p-3 border-2 border-[#2b3a42]/20">
+            <div class="text-xs font-extrabold uppercase text-slate-500">Best</div>
+            <div id="end-best" class="font-display text-2xl font-bold text-[#0097b2]">0</div>
+          </div>
+        </div>
+        <div id="end-stats" class="text-sm font-bold text-slate-600">Tasks Helped: 0 • Max Combo: x1</div>
+        <button id="btn-play-again" class="btn-cheer w-full py-3 rounded-2xl font-display text-xl font-bold text-white mt-1">
+          Play Again
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // AUDIO ENGINE (Synthesized Web Audio API, no external URLs)
+      // ============================================================
+      class SoundFX {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+        playTone(freq, endFreq, dur, type = 'sine', vol = 0.12, delay = 0) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const t = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, t);
+            if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t + dur);
+            gain.gain.setValueAtTime(0.001, t);
+            gain.gain.linearRampToValueAtTime(vol, t + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + dur + 0.02);
+          } catch (e) {}
+        }
+        zip() { this.playTone(220, 420, 0.11, 'triangle', 0.07); }
+        pickup() {
+          this.playTone(520, 680, 0.08, 'sine', 0.12);
+          this.playTone(780, 880, 0.09, 'sine', 0.1, 0.045);
+        }
+        complete(combo) {
+          const pentatonic = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+          const base = pentatonic[Math.min(combo - 1, pentatonic.length - 1)];
+          this.playTone(base, base, 0.18, 'sine', 0.14, 0);
+          this.playTone(base * 1.25, base * 1.25, 0.22, 'triangle', 0.1, 0.06);
+          this.playTone(base * 1.5, base * 1.5, 0.28, 'sine', 0.09, 0.12);
+        }
+        urgent() { this.playTone(760, 720, 0.12, 'triangle', 0.08); }
+        miss() {
+          this.playTone(300, 190, 0.18, 'sawtooth', 0.06, 0);
+          this.playTone(220, 130, 0.24, 'triangle', 0.09, 0.09);
+        }
+        wrongTool() {
+          this.playTone(240, 210, 0.09, 'triangle', 0.08, 0);
+          this.playTone(200, 180, 0.11, 'triangle', 0.08, 0.08);
+        }
+        roundEnd(won) {
+          if (won) {
+            [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => this.playTone(n, n, 0.28, 'triangle', 0.11, i * 0.09));
+          } else {
+            [440, 392, 349.23, 293.66].forEach((n, i) => this.playTone(n, n, 0.28, 'triangle', 0.09, i * 0.1));
+          }
+        }
+      }
+
+      const sfx = new SoundFX();
+
+      // ============================================================
+      // CONSTANTS & GAME LAYOUT (Normalized 1000x620 virtual world)
+      // ============================================================
+      const WORLD_W = 1000;
+      const WORLD_H = 620;
+      const OUTLINE = '#24333b';
+      const MAX_QUEUE = 3;
+      const SHIFT_DURATION = 60;
+
+      const TOOLS = {
+        wrench: { id: 'wrench', label: 'Wrench', color: '#f47c20', bg: '#fff0e0' },
+        water:  { id: 'water',  label: 'Water',  color: '#00a8c6', bg: '#e0f9fd' },
+        coffee: { id: 'coffee', label: 'Coffee', color: '#c97a2b', bg: '#fdf2df' },
+      };
+
+      // Central Supply Bench with 3 pickable tool slots
+      const BENCH = {
+        x: 500, y: 365, w: 300, h: 100,
+        slots: [
+          { id: 'tool_wrench', tool: 'wrench', x: 405, y: 365, r: 36, pulse: 0 },
+          { id: 'tool_water',  tool: 'water',  x: 500, y: 365, r: 36, pulse: 0 },
+          { id: 'tool_coffee', tool: 'coffee', x: 595, y: 365, r: 36, pulse: 0 },
+        ]
+      };
+
+      // 5 Distinct Service Stations around the perimeter
+      const STATIONS = [
+        { id: 'espresso', name: 'Espresso Bar', x: 165, y: 175, w: 166, h: 112, need: 'coffee', standX: 225, standY: 255, accent: '#c97a2b', bg: '#f8ead4', task: null },
+        { id: 'welcome',  name: 'Welcome Desk', x: 500, y: 145, w: 196, h: 98,  need: null,     standX: 500, standY: 225, accent: '#28a97e', bg: '#e1f6ec', task: null },
+        { id: 'planter',  name: 'Planter Wall', x: 835, y: 175, w: 166, h: 112, need: 'water',  standX: 775, standY: 255, accent: '#00a8c6', bg: '#dcf4f8', task: null },
+        { id: 'kiosk',    name: 'Tech Kiosk',   x: 185, y: 495, w: 170, h: 104, need: 'wrench', standX: 265, standY: 455, accent: '#3d8ef7', bg: '#e1eeff', task: null },
+        { id: 'lamp',     name: 'Reading Nook', x: 815, y: 495, w: 170, h: 104, need: 'wrench', standX: 735, standY: 455, accent: '#f47c20', bg: '#feecdb', task: null },
+      ];
+
+      // ============================================================
+      // STATE
+      // ============================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const endCanvas = document.getElementById('endCalbotCanvas');
+      const endCtx = endCanvas.getContext('2d');
+
+      let dpr = 1;
+      let viewScale = 1;
+      let viewOffsetX = 0;
+      let viewOffsetY = 0;
+
+      const state = {
+        mode: 'start', // 'start' | 'playing' | 'paused' | 'ended'
+        score: 0,
+        best: 0,
+        combo: 1,
+        maxCombo: 1,
+        completed: 0,
+        hearts: 3,
+        timeLeft: SHIFT_DURATION,
+        spawnTimer: 1.0,
+        time: 0,
+        particles: [],
+        popups: [],
+        queue: [], // Array of { type: 'tool'|'station', id, x, y }
+        keys: {},
+        calbot: {
+          x: 500, y: 485,
+          vx: 0, vy: 0,
+          facing: 1,
+          wheelAngle: 0,
+          lean: 0,
+          bobPhase: 0,
+          animState: 'idle', // 'idle' | 'roll' | 'work' | 'celebrate' | 'oops'
+          animTimer: 0,
+          workTarget: null,
+          holding: null, // 'wrench' | 'water' | 'coffee' | null
+          blinkTimer: 2.2,
+          blinking: false,
+          dustTimer: 0,
+          bubble: null, // { tool, timer }
+        }
+      };
+
+      // DOM refs
+      const hudEl = document.getElementById('hud');
+      const hudScore = document.getElementById('hud-score');
+      const hudCombo = document.getElementById('hud-combo');
+      const hudComboWrap = document.getElementById('hud-combo-wrap');
+      const hudTimer = document.getElementById('hud-timer');
+      const hudHearts = document.getElementById('hud-hearts');
+      const overlayStart = document.getElementById('overlay-start');
+      const overlayPause = document.getElementById('overlay-pause');
+      const overlayEnd = document.getElementById('overlay-end');
+
+      // ============================================================
+      // RESIZE & COORDINATE TRANSFORMS
+      // ============================================================
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        const padTop = 54;
+        const availH = h - padTop;
+        viewScale = Math.min(w / WORLD_W, availH / WORLD_H);
+        viewOffsetX = (w - WORLD_W * viewScale) / 2;
+        viewOffsetY = padTop + (availH - WORLD_H * viewScale) / 2;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function screenToWorld(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: (clientX - rect.left - viewOffsetX) / viewScale,
+          y: (clientY - rect.top - viewOffsetY) / viewScale
+        };
+      }
+
+      // ============================================================
+      // HUD & FLOW
+      // ============================================================
+      function renderHearts() {
+        hudHearts.innerHTML = '';
+        for (let i = 0; i < 3; i++) {
+          const filled = i < state.hearts;
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('class', 'w-5 h-5 sm:w-6 sm:h-6 transition-transform duration-150');
+          svg.innerHTML = `<path d="M12 20.5s-7.5-4.7-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1 4.8 2.6 1.2-1.6 2.8-2.6 4.8-2.6 3.6 0 5.8 3.5 4.5 6.8-1.8 4.5-9.3 9.2-9.3 9.2z" fill="${filled ? '#ff5d6c' : '#e2d8c8'}" stroke="#2b3a42" stroke-width="2.2" stroke-linejoin="round"/>`;
+          hudHearts.appendChild(svg);
+        }
+      }
+
+      function updateHUD() {
+        hudScore.textContent = state.score;
+        hudCombo.textContent = `x${state.combo}`;
+        hudTimer.textContent = Math.max(0, Math.ceil(state.timeLeft));
+        hudTimer.classList.toggle('text-[#e63946]', state.timeLeft <= 15);
+      }
+
+      function startGame() {
+        sfx.unlock();
+        state.mode = 'playing';
+        state.score = 0;
+        state.combo = 1;
+        state.maxCombo = 1;
+        state.completed = 0;
+        state.hearts = 3;
+        state.timeLeft = SHIFT_DURATION;
+        state.spawnTimer = 1.6;
+        state.particles = [];
+        state.popups = [];
+        state.queue = [];
+        STATIONS.forEach(s => { s.task = null; });
+        BENCH.slots.forEach(sl => { sl.pulse = 0; });
+
+        const cb = state.calbot;
+        cb.x = 500; cb.y = 485; cb.vx = 0; cb.vy = 0;
+        cb.facing = 1; cb.lean = 0; cb.animState = 'idle'; cb.animTimer = 0;
+        cb.holding = null; cb.workTarget = null; cb.bubble = null;
+
+        // Start with 2 active tasks immediately for upbeat pacing
+        spawnTask(STATIONS[0]);
+        spawnTask(STATIONS[1]);
+
+        overlayStart.classList.add('hidden');
+        overlayPause.classList.add('hidden');
+        overlayEnd.classList.add('hidden');
+        hudEl.classList.remove('opacity-0');
+        renderHearts();
+        updateHUD();
+      }
+
+      function endGame() {
+        state.mode = 'ended';
+        if (state.score > state.best) state.best = state.score;
+        const won = state.hearts > 0;
+        sfx.roundEnd(won);
+        document.getElementById('end-title').textContent = won ? 'Shift Complete!' : 'Out of Hearts!';
+        document.getElementById('end-score').textContent = state.score;
+        document.getElementById('end-best').textContent = state.best;
+        document.getElementById('end-stats').textContent = `Tasks Helped: ${state.completed} • Max Combo: x${state.maxCombo}`;
+        overlayEnd.classList.remove('hidden');
+      }
+
+      function togglePause() {
+        if (state.mode === 'playing') {
+          state.mode = 'paused';
+          overlayPause.classList.remove('hidden');
+        } else if (state.mode === 'paused') {
+          state.mode = 'playing';
+          overlayPause.classList.add('hidden');
+        }
+      }
+
+      // ============================================================
+      // PARTICLES & POPUPS
+      // ============================================================
+      function addPopup(x, y, text, color = '#24333b', size = 20) {
+        state.popups.push({ x, y, vy: -52, text, color, size, life: 1.0, maxLife: 1.0 });
+      }
+
+      function spawnBurst(x, y, color, count = 10, kind = 'circle') {
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+          const spd = 45 + Math.random() * 110;
+          state.particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 35,
+            r: 4 + Math.random() * 4.5,
+            color,
+            kind,
+            life: 0.55 + Math.random() * 0.3,
+            maxLife: 0.85,
+            rot: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      function spawnDust(x, y) {
+        state.particles.push({
+          x: x + (Math.random() - 0.5) * 10,
+          y: y + (Math.random() - 0.5) * 4,
+          vx: (Math.random() - 0.5) * 20,
+          vy: -12 - Math.random() * 14,
+          r: 5 + Math.random() * 4,
+          color: '#f5ead6',
+          kind: 'dust',
+          life: 0.36,
+          maxLife: 0.36,
+          rot: 0
+        });
+      }
+
+      // ============================================================
+      // TASK SPAWNING
+      // ============================================================
+      function spawnTask(forcedStation = null) {
+        const free = STATIONS.filter(s => !s.task);
+        if (!free.length) return;
+        const st = forcedStation && !forcedStation.task
+          ? forcedStation
+          : free[Math.floor(Math.random() * free.length)];
+        const urgentRush = state.timeLeft <= 15;
+        const duration = urgentRush ? 11.5 : Math.max(12.5, 17 - (SHIFT_DURATION - state.timeLeft) * 0.06);
+        st.task = {
+          maxTime: duration,
+          timeLeft: duration,
+          need: st.need,
+          warned: false,
+          popAnim: 1.0
+        };
+      }
+
+      // ============================================================
+      // INTERACTION & QUEUE LOGIC
+      // ============================================================
+      function enqueueTarget(target) {
+        if (state.queue.length >= MAX_QUEUE) {
+          state.queue.shift();
+        }
+        state.queue.push(target);
+        if (state.calbot.animState === 'idle' || state.calbot.animState === 'roll') {
+          sfx.zip();
+        }
+      }
+
+      function handleWorldTap(wx, wy) {
+        if (state.mode !== 'playing') return;
+        sfx.unlock();
+
+        // Check bench tool slots first
+        for (const slot of BENCH.slots) {
+          if (Math.hypot(wx - slot.x, wy - slot.y) <= slot.r + 14) {
+            enqueueTarget({ type: 'tool', id: slot.tool, x: slot.x, y: slot.y + 58 });
+            return;
+          }
+        }
+
+        // Check stations
+        for (const st of STATIONS) {
+          if (
+            wx >= st.x - st.w / 2 - 18 && wx <= st.x + st.w / 2 + 18 &&
+            wy >= st.y - st.h / 2 - 36 && wy <= st.y + st.h / 2 + 24
+          ) {
+            // Friendly pulsing hint if task needs a tool CalBot isn't holding
+            if (st.task && st.need && state.calbot.holding !== st.need && !state.queue.some(q => q.type === 'tool' && q.id === st.need)) {
+              const matchingSlot = BENCH.slots.find(sl => sl.tool === st.need);
+              if (matchingSlot) matchingSlot.pulse = 1.6;
+              state.calbot.bubble = { tool: st.need, timer: 1.8 };
+            }
+            enqueueTarget({ type: 'station', id: st.id, x: st.standX, y: st.standY });
+            return;
+          }
+        }
+
+        // Otherwise allow clicking open floor to roll there
+        const cx = Math.max(70, Math.min(WORLD_W - 70, wx));
+        const cy = Math.max(105, Math.min(WORLD_H - 50, wy));
+        enqueueTarget({ type: 'move', id: 'floor', x: cx, y: cy });
+      }
+
+      function interactWithTarget(target) {
+        const cb = state.calbot;
+        if (target.type === 'tool') {
+          cb.holding = target.id;
+          cb.bubble = null;
+          cb.animState = 'work';
+          cb.animTimer = 0.25;
+          sfx.pickup();
+          spawnBurst(cb.x, cb.y - 34, TOOLS[target.id].color, 7, 'circle');
+          return;
+        }
+        if (target.type === 'station') {
+          const st = STATIONS.find(s => s.id === target.id);
+          if (!st || !st.task) return;
+          if (st.need && cb.holding !== st.need) {
+            // Friendly oops bubble + pulse required tool
+            cb.bubble = { tool: st.need, timer: 2.0 };
+            const slot = BENCH.slots.find(sl => sl.tool === st.need);
+            if (slot) slot.pulse = 2.0;
+            sfx.wrongTool();
+            addPopup(st.x, st.y - 54, `Need ${TOOLS[st.need].label}!`, '#f47c20', 17);
+            return;
+          }
+          // Begin quick work/fix animation
+          cb.animState = 'work';
+          cb.animTimer = 0.42;
+          cb.workTarget = st;
+        }
+      }
+
+      function completeStationTask(st) {
+        const cb = state.calbot;
+        const pts = 100 * state.combo;
+        state.score += pts;
+        state.completed += 1;
+        state.maxCombo = Math.max(state.maxCombo, state.combo);
+        sfx.complete(state.combo);
+        state.combo = Math.min(8, state.combo + 1);
+
+        // Consume tool on delivery so Supply Bench stays active
+        if (st.need) cb.holding = null;
+        st.task = null;
+
+        cb.animState = 'celebrate';
+        cb.animTimer = 0.52;
+        addPopup(st.x, st.y - 46, `+${pts}`, '#f47c20', 24);
+        if (state.combo > 2) {
+          addPopup(st.x, st.y - 72, `x${state.combo} COMBO!`, '#00a8c6', 16);
+        }
+        spawnBurst(st.x, st.y - 16, st.accent, 14, 'confetti');
+        spawnBurst(cb.x, cb.y - 45, '#ffd166', 8, 'confetti');
+
+        hudComboWrap.style.transform = 'scale(1.18)';
+        setTimeout(() => { hudComboWrap.style.transform = 'scale(1)'; }, 150);
+        updateHUD();
+      }
+
+      function tryNearestInteract() {
+        const cb = state.calbot;
+        for (const slot of BENCH.slots) {
+          if (Math.hypot(cb.x - slot.x, cb.y - (slot.y + 40)) < 75) {
+            interactWithTarget({ type: 'tool', id: slot.tool });
+            return;
+          }
+        }
+        for (const st of STATIONS) {
+          if (st.task && Math.hypot(cb.x - st.standX, cb.y - st.standY) < 95) {
+            interactWithTarget({ type: 'station', id: st.id });
+            return;
+          }
+        }
+      }
+
+      // Input Listeners
+      canvas.addEventListener('pointerdown', (e) => {
+        const pt = screenToWorld(e.clientX, e.clientY);
+        handleWorldTap(pt.x, pt.y);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        state.keys[e.code] = true;
+        if (e.code === 'Space' && state.mode === 'playing') {
+          sfx.unlock();
+          tryNearestInteract();
+        }
+        if (e.code === 'KeyP' || e.code === 'Escape') {
+          if (state.mode === 'playing' || state.mode === 'paused') togglePause();
+        }
+      });
+      window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
+
+      document.getElementById('btn-play').addEventListener('click', startGame);
+      document.getElementById('btn-play-again').addEventListener('click', startGame);
+      document.getElementById('btn-pause').addEventListener('click', togglePause);
+      document.getElementById('btn-resume').addEventListener('click', togglePause);
+      document.getElementById('btn-restart-pause').addEventListener('click', startGame);
+      document.getElementById('btn-mute').addEventListener('click', () => {
+        sfx.unlock();
+        const muted = sfx.toggleMute();
+        document.getElementById('icon-sound-on').classList.toggle('hidden', muted);
+        document.getElementById('icon-sound-off').classList.toggle('hidden', !muted);
+      });
+
+      // ============================================================
+      // UPDATE LOOP
+      // ============================================================
+      function update(dt) {
+        state.time += dt;
+
+        // Animate CalBot eyes/blink even on start/end screens
+        const cb = state.calbot;
+        cb.blinkTimer -= dt;
+        if (cb.blinkTimer <= 0) {
+          cb.blinking = !cb.blinking;
+          cb.blinkTimer = cb.blinking ? 0.12 : 2.1 + Math.random() * 1.6;
+        }
+        cb.bobPhase += dt * 4.5;
+
+        if (state.mode !== 'playing') return;
+
+        // Timer
+        state.timeLeft -= dt;
+        if (state.timeLeft <= 0) {
+          state.timeLeft = 0;
+          updateHUD();
+          endGame();
+          return;
+        }
+
+        // Spawn ramping tasks
+        state.spawnTimer -= dt;
+        const activeCount = STATIONS.filter(s => s.task).length;
+        const maxActive = state.timeLeft <= 15 ? 4 : (state.timeLeft <= 35 ? 3 : 2);
+        if (state.spawnTimer <= 0 && activeCount < maxActive) {
+          spawnTask();
+          state.spawnTimer = state.timeLeft <= 15 ? 2.1 : 3.4;
+        } else if (activeCount === 0) {
+          spawnTask();
+        }
+
+        // Update tasks patience rings
+        for (const st of STATIONS) {
+          if (!st.task) continue;
+          st.task.popAnim = Math.max(0, st.task.popAnim - dt * 4);
+          st.task.timeLeft -= dt;
+          const pct = st.task.timeLeft / st.task.maxTime;
+          if (pct < 0.3 && !st.task.warned) {
+            st.task.warned = true;
+            sfx.urgent();
+          }
+          if (st.task.timeLeft <= 0) {
+            st.task = null;
+            state.hearts = Math.max(0, state.hearts - 1);
+            state.combo = 1;
+            cb.animState = 'oops';
+            cb.animTimer = 0.55;
+            sfx.miss();
+            addPopup(st.x, st.y - 45, 'Missed!', '#e63946', 20);
+            spawnBurst(st.x, st.y - 10, '#e63946', 9, 'circle');
+            renderHearts();
+            updateHUD();
+            if (state.hearts <= 0) {
+              endGame();
+              return;
+            }
+          }
+        }
+
+        // Bench pulse decay
+        for (const sl of BENCH.slots) {
+          if (sl.pulse > 0) sl.pulse = Math.max(0, sl.pulse - dt);
+        }
+        if (cb.bubble) {
+          cb.bubble.timer -= dt;
+          if (cb.bubble.timer <= 0) cb.bubble = null;
+        }
+
+        // Movement: Keyboard overrides queue smoothly
+        let kx = 0, ky = 0;
+        if (state.keys['ArrowLeft'] || state.keys['KeyA']) kx -= 1;
+        if (state.keys['ArrowRight'] || state.keys['KeyD']) kx += 1;
+        if (state.keys['ArrowUp'] || state.keys['KeyW']) ky -= 1;
+        if (state.keys['ArrowDown'] || state.keys['KeyS']) ky += 1;
+
+        const speed = 355;
+
+        if (cb.animState === 'work') {
+          cb.animTimer -= dt;
+          cb.vx *= 0.7; cb.vy *= 0.7;
+          if (cb.workTarget && Math.random() < 0.45) {
+            spawnBurst(cb.workTarget.x + (Math.random() - 0.5) * 40, cb.workTarget.y - 20, cb.workTarget.accent, 1, 'circle');
+          }
+          if (cb.animTimer <= 0) {
+            const wt = cb.workTarget;
+            cb.workTarget = null;
+            if (wt && wt.task) completeStationTask(wt);
+            else cb.animState = 'idle';
+          }
+        } else {
+          if (cb.animState === 'celebrate' || cb.animState === 'oops') {
+            cb.animTimer -= dt;
+            if (cb.animTimer <= 0) cb.animState = 'idle';
+          }
+
+          if (kx !== 0 || ky !== 0) {
+            state.queue = [];
+            const mag = Math.hypot(kx, ky);
+            cb.vx = (kx / mag) * speed;
+            cb.vy = (ky / mag) * speed;
+            cb.x = Math.max(60, Math.min(WORLD_W - 60, cb.x + cb.vx * dt));
+            cb.y = Math.max(100, Math.min(WORLD_H - 45, cb.y + cb.vy * dt));
+            if (cb.animState !== 'celebrate' && cb.animState !== 'oops') cb.animState = 'roll';
+          } else if (state.queue.length > 0) {
+            const target = state.queue[0];
+            const dx = target.x - cb.x;
+            const dy = target.y - cb.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 14) {
+              state.queue.shift();
+              cb.vx = 0; cb.vy = 0;
+              interactWithTarget(target);
+            } else {
+              cb.vx = (dx / dist) * speed;
+              cb.vy = (dy / dist) * speed;
+              cb.x += cb.vx * dt;
+              cb.y += cb.vy * dt;
+              if (cb.animState !== 'celebrate' && cb.animState !== 'oops') cb.animState = 'roll';
+            }
+          } else {
+            cb.vx *= 0.8; cb.vy *= 0.8;
+            if (Math.hypot(cb.vx, cb.vy) < 10 && cb.animState === 'roll') {
+              cb.animState = 'idle';
+            }
+          }
+        }
+
+        // Facing, lean, wheel rotation, dust trail
+        const movingSpeed = Math.hypot(cb.vx, cb.vy);
+        if (Math.abs(cb.vx) > 15) cb.facing = cb.vx > 0 ? 1 : -1;
+        const targetLean = Math.max(-0.22, Math.min(0.22, cb.vx / 1300));
+        cb.lean += (targetLean - cb.lean) * Math.min(1, dt * 12);
+        cb.wheelAngle += (movingSpeed / 26) * dt * cb.facing;
+
+        if (movingSpeed > 80) {
+          cb.dustTimer -= dt;
+          if (cb.dustTimer <= 0) {
+            spawnDust(cb.x - cb.facing * 12, cb.y);
+            cb.dustTimer = 0.08;
+          }
+        }
+
+        // Particles & Popups
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.life -= dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.kind !== 'dust') p.vy += 190 * dt;
+          p.rot += dt * 6;
+          if (p.life <= 0) state.particles.splice(i, 1);
+        }
+        for (let i = state.popups.length - 1; i >= 0; i--) {
+          const p = state.popups[i];
+          p.life -= dt;
+          p.y += p.vy * dt;
+          p.vy *= 0.94;
+          if (p.life <= 0) state.popups.splice(i, 1);
+        }
+
+        updateHUD();
+      }
+
+      // ============================================================
+      // DRAWING HELPERS
+      // ============================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+      }
+
+      function drawToolIcon(c, type, x, y, size = 16) {
+        c.save();
+        c.translate(x, y);
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        if (type === 'wrench') {
+          c.rotate(-0.65);
+          c.fillStyle = '#f47c20';
+          c.strokeStyle = OUTLINE;
+          c.lineWidth = 2.4;
+          roundRectPath(c, -size * 0.2, -size * 0.75, size * 0.4, size * 1.5, size * 0.16);
+          c.fill(); c.stroke();
+          c.beginPath();
+          c.arc(0, -size * 0.65, size * 0.36, 0.7, Math.PI * 2 - 0.7);
+          c.fill(); c.stroke();
+        } else if (type === 'water') {
+          c.fillStyle = '#00a8c6';
+          c.strokeStyle = OUTLINE;
+          c.lineWidth = 2.4;
+          roundRectPath(c, -size * 0.45, -size * 0.3, size * 0.85, size * 0.75, size * 0.18);
+          c.fill(); c.stroke();
+          // Spout
+          c.beginPath();
+          c.moveTo(size * 0.32, 0);
+          c.lineTo(size * 0.72, -size * 0.36);
+          c.strokeStyle = OUTLINE; c.lineWidth = 4; c.stroke();
+          c.strokeStyle = '#6fe2f5'; c.lineWidth = 2; c.stroke();
+          // Handle
+          c.beginPath();
+          c.arc(-size * 0.42, 0.05 * size, size * 0.25, Math.PI * 0.5, Math.PI * 1.5);
+          c.strokeStyle = OUTLINE; c.lineWidth = 2.4; c.stroke();
+        } else if (type === 'coffee') {
+          c.fillStyle = '#fffcf5';
+          c.strokeStyle = OUTLINE;
+          c.lineWidth = 2.4;
+          roundRectPath(c, -size * 0.42, -size * 0.38, size * 0.78, size * 0.82, size * 0.18);
+          c.fill(); c.stroke();
+          // Handle
+          c.beginPath();
+          c.arc(size * 0.36, 0.02 * size, size * 0.22, -Math.PI * 0.45, Math.PI * 0.45);
+          c.stroke();
+          // Warm coffee top
+          c.fillStyle = '#9c5218';
+          c.beginPath();
+          c.ellipse(-size * 0.03, -size * 0.26, size * 0.28, size * 0.1, 0, 0, Math.PI * 2);
+          c.fill();
+        } else if (type === 'wave') {
+          c.font = `700 ${Math.round(size * 1.35)}px sans-serif`;
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('👋', 0, 2);
+        }
+        c.restore();
+      }
+
+      // ============================================================
+      // DRAW CALBOT (Crisp cartoon character matching design)
+      // ============================================================
+      function drawCalBot(c, x, y, opts = {}) {
+        const scale = opts.scale || 1;
+        const holding = opts.holding || null;
+        const anim = opts.animState || 'idle';
+        const facing = opts.facing || 1;
+        const lean = opts.lean || 0;
+        const wheelAngle = opts.wheelAngle || 0;
+        const bob = Math.sin(opts.bobPhase || 0) * (anim === 'roll' ? 2.5 : 3.5);
+        const hop = anim === 'celebrate' ? -Math.abs(Math.sin(state.time * 16)) * 16 : 0;
+        const shake = anim === 'oops' ? Math.sin(state.time * 42) * 5 : 0;
+
+        c.save();
+        c.translate(x + shake, y);
+        c.scale(scale, scale);
+
+        // Ground shadow
+        c.fillStyle = 'rgba(43, 58, 66, 0.17)';
+        c.beginPath();
+        c.ellipse(0, 4, 24 - Math.abs(hop) * 0.3, 7, 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Subtle speed lines when rolling
+        if (anim === 'roll') {
+          c.strokeStyle = 'rgba(255,255,255,0.85)';
+          c.lineWidth = 3;
+          c.lineCap = 'round';
+          for (let i = 0; i < 3; i++) {
+            const ly = -22 - i * 16;
+            const lx = -facing * (30 + i * 7);
+            c.beginPath();
+            c.moveTo(lx, ly);
+            c.lineTo(lx - facing * 14, ly);
+            c.stroke();
+          }
+        }
+
+        c.translate(0, hop);
+        c.rotate(lean);
+
+        // 1. SINGLE UNICYCLE WHEEL
+        c.save();
+        c.translate(0, -14);
+        // Tire
+        c.fillStyle = '#334148';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(0, 0, 15, 0, Math.PI * 2);
+        c.fill(); c.stroke();
+        // Cyan/Orange rim
+        c.fillStyle = '#00a8c6';
+        c.beginPath();
+        c.arc(0, 0, 9.5, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = '#f47c20';
+        c.lineWidth = 2.6;
+        c.stroke();
+        // Spinning spoke line
+        c.save();
+        c.rotate(wheelAngle);
+        c.strokeStyle = '#fffcf5';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-6, 0); c.lineTo(6, 0);
+        c.moveTo(0, -6); c.lineTo(0, 6);
+        c.stroke();
+        c.restore();
+        // Fender (white + orange stripe)
+        c.fillStyle = '#fffcf5';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 2.8;
+        c.beginPath();
+        c.arc(0, -1, 17.5, Math.PI * 1.12, Math.PI * 1.88);
+        c.lineTo(13, -6);
+        c.arc(0, -1, 11.5, Math.PI * 1.88, Math.PI * 1.12, true);
+        c.closePath();
+        c.fill(); c.stroke();
+        c.fillStyle = '#f47c20';
+        c.beginPath();
+        c.arc(0, -1, 15.2, Math.PI * 1.38, Math.PI * 1.62);
+        c.lineTo(0, -11);
+        c.closePath();
+        c.fill();
+        c.restore();
+
+        // Waist connector
+        c.fillStyle = '#5c6e78';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 2.6;
+        roundRectPath(c, -6, -34 + bob * 0.5, 12, 10, 4);
+        c.fill(); c.stroke();
+
+        // Body group (bobs gently)
+        c.translate(0, bob * 0.7);
+
+        // 2. BACK/LEFT ARTICULATED ARM (wave when celebrating/working)
+        const waveAng = anim === 'celebrate' ? -1.1 + Math.sin(state.time * 18) * 0.35
+                      : anim === 'work' ? -0.6 + Math.sin(state.time * 22) * 0.45
+                      : -0.25 + Math.sin(state.time * 4) * 0.1;
+        c.save();
+        c.translate(-facing * 18, -50);
+        c.rotate(facing * waveAng);
+        // Segmented blue arm
+        c.fillStyle = '#2d9ec0';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 2.6;
+        roundRectPath(c, -6, -4, 12, 22, 6);
+        c.fill(); c.stroke();
+        // Orange cuff
+        c.fillStyle = '#f47c20';
+        roundRectPath(c, -7, 13, 14, 6, 3);
+        c.fill(); c.stroke();
+        // White glove
+        c.fillStyle = '#fffcf5';
+        c.beginPath();
+        c.arc(0, 22, 7.5, 0, Math.PI * 2);
+        c.fill(); c.stroke();
+        c.restore();
+
+        // 3. COMPACT ROUNDED TORSO (white + orange trim + cyan panel)
+        c.fillStyle = '#fffcf5';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 3;
+        roundRectPath(c, -19, -60, 38, 30, 11);
+        c.fill(); c.stroke();
+        // Orange chest/waist trim
+        c.fillStyle = '#f47c20';
+        roundRectPath(c, -18, -42, 36, 9, 4);
+        c.fill();
+        // Cyan inner collar/chest panel
+        c.fillStyle = '#4ad1eb';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 2;
+        roundRectPath(c, -11, -55, 22, 10, 5);
+        c.fill(); c.stroke();
+
+        // 4. FRONT/RIGHT ARTICULATED ARM (holds tool or thumbs-up)
+        const rightAng = anim === 'celebrate' ? -1.45
+                       : anim === 'work' ? -0.8 + Math.cos(state.time * 22) * 0.45
+                       : holding ? -0.55
+                       : 0.28 + Math.sin(state.time * 3.5) * 0.08;
+        c.save();
+        c.translate(facing * 18, -50);
+        c.rotate(-facing * rightAng);
+        c.fillStyle = '#2d9ec0';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 2.6;
+        roundRectPath(c, -6, -4, 12, 22, 6);
+        c.fill(); c.stroke();
+        c.fillStyle = '#f47c20';
+        roundRectPath(c, -7, 13, 14, 6, 3);
+        c.fill(); c.stroke();
+        c.fillStyle = '#fffcf5';
+        c.beginPath();
+        c.arc(0, 22, 7.5, 0, Math.PI * 2);
+        c.fill(); c.stroke();
+        // Tiny carried tool icon in right hand
+        if (holding) {
+          drawToolIcon(c, holding, facing * 4, 24, 13);
+        }
+        c.restore();
+
+        // 5. NECK
+        c.fillStyle = '#5c6e78';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 2.4;
+        roundRectPath(c, -6, -67, 12, 8, 3);
+        c.fill(); c.stroke();
+
+        // 6. ROUNDED HELMET HEAD
+        // Orange ear accents
+        c.fillStyle = '#f47c20';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 2.8;
+        roundRectPath(c, -29, -89, 8, 16, 4);
+        c.fill(); c.stroke();
+        roundRectPath(c, 21, -89, 8, 16, 4);
+        c.fill(); c.stroke();
+        // White helmet shell
+        c.fillStyle = '#fffcf5';
+        roundRectPath(c, -24, -101, 48, 36, 15);
+        c.fill(); c.stroke();
+        // Orange top stripe
+        c.fillStyle = '#f47c20';
+        roundRectPath(c, -11, -100, 22, 7, 3.5);
+        c.fill();
+        // Dark curved visor screen
+        c.fillStyle = '#1b2830';
+        c.strokeStyle = OUTLINE;
+        c.lineWidth = 2.2;
+        roundRectPath(c, -19, -92, 38, 22, 9);
+        c.fill(); c.stroke();
+
+        // 7. GLOWING CYAN EYES
+        const eyeX = facing * 2;
+        c.strokeStyle = '#54f0ff';
+        c.fillStyle = '#54f0ff';
+        c.lineWidth = 3.2;
+        c.lineCap = 'round';
+
+        if (opts.blinking) {
+          c.beginPath();
+          c.moveTo(-10 + eyeX, -81); c.lineTo(-4 + eyeX, -81);
+          c.moveTo(4 + eyeX, -81);  c.lineTo(10 + eyeX, -81);
+          c.stroke();
+        } else if (anim === 'celebrate' || anim === 'work') {
+          // Happy upward arcs ^ ^
+          c.beginPath();
+          c.arc(-7 + eyeX, -79, 5, Math.PI * 1.15, Math.PI * 1.85);
+          c.stroke();
+          c.beginPath();
+          c.arc(7 + eyeX, -79, 5, Math.PI * 1.15, Math.PI * 1.85);
+          c.stroke();
+        } else if (anim === 'oops') {
+          // Startled wide O O
+          c.beginPath();
+          c.arc(-7 + eyeX, -81, 4.2, 0, Math.PI * 2);
+          c.arc(7 + eyeX, -81, 4.2, 0, Math.PI * 2);
+          c.stroke();
+        } else {
+          // Signature friendly curved glowing eyes
+          c.beginPath();
+          c.arc(-7 + eyeX, -81, 4.8, -Math.PI * 0.45, Math.PI * 0.45);
+          c.stroke();
+          c.beginPath();
+          c.arc(7 + eyeX, -81, 4.8, Math.PI * 0.55, Math.PI * 1.45);
+          c.stroke();
+        }
+
+        c.restore();
+
+        // Thought bubble hint if clicking station without required tool
+        if (opts.bubble) {
+          c.save();
+          c.translate(x + 28, y - 118);
+          c.fillStyle = '#fffcf5';
+          c.strokeStyle = OUTLINE;
+          c.lineWidth = 2.6;
+          c.beginPath();
+          c.arc(0, 0, 20, 0, Math.PI * 2);
+          c.fill(); c.stroke();
+          drawToolIcon(c, opts.bubble.tool, 0, 0, 13);
+          c.restore();
+        }
+      }
+
+      // ============================================================
+      // DRAW ENVIRONMENT, STATIONS & BENCH
+      // ============================================================
+      function drawSolarpunkHub() {
+        // Warm wood/cream floor
+        ctx.fillStyle = '#f5ede0';
+        roundRectPath(ctx, 20, 24, WORLD_W - 40, WORLD_H - 44, 34);
+        ctx.fill();
+        ctx.strokeStyle = '#d9cbb6';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Subtle plank lines
+        ctx.strokeStyle = 'rgba(182, 158, 128, 0.22)';
+        ctx.lineWidth = 2;
+        for (let y = 76; y < WORLD_H - 28; y += 52) {
+          ctx.beginPath();
+          ctx.moveTo(28, y);
+          ctx.lineTo(WORLD_W - 28, y);
+          ctx.stroke();
+        }
+
+        // Cozy rounded center rug under the Supply Bench
+        ctx.fillStyle = '#e4f0e4';
+        ctx.strokeStyle = '#b9d4be';
+        ctx.lineWidth = 4;
+        roundRectPath(ctx, 250, 245, 500, 240, 80);
+        ctx.fill(); ctx.stroke();
+
+        // Diagonal sunlit skylight beams
+        ctx.save();
+        roundRectPath(ctx, 20, 24, WORLD_W - 40, WORLD_H - 44, 34);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(255, 250, 224, 0.34)';
+        for (let i = 0; i < 3; i++) {
+          const bx = 90 + i * 320;
+          ctx.beginPath();
+          ctx.moveTo(bx, 0);
+          ctx.lineTo(bx + 125, 0);
+          ctx.lineTo(bx - 40, WORLD_H);
+          ctx.lineTo(bx - 165, WORLD_H);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawBench() {
+        // Shadow
+        ctx.fillStyle = 'rgba(43,58,66,0.14)';
+        roundRectPath(ctx, BENCH.x - BENCH.w / 2, BENCH.y - BENCH.h / 2 + 8, BENCH.w, BENCH.h, 28);
+        ctx.fill();
+
+        // Counter body
+        ctx.fillStyle = '#fff9f0';
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 3.5;
+        roundRectPath(ctx, BENCH.x - BENCH.w / 2, BENCH.y - BENCH.h / 2, BENCH.w, BENCH.h, 26);
+        ctx.fill(); ctx.stroke();
+
+        // Small label chip
+        ctx.fillStyle = '#e9e0d2';
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, BENCH.x - 58, BENCH.y - BENCH.h / 2 - 14, 116, 22, 11);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = OUTLINE;
+        ctx.font = '800 11px Nunito, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SUPPLY BENCH', BENCH.x, BENCH.y - BENCH.h / 2 - 3);
+
+        // 3 Tool Slots
+        for (const slot of BENCH.slots) {
+          const info = TOOLS[slot.tool];
+          const isHeld = state.calbot.holding === slot.tool;
+          const pulseScale = slot.pulse > 0 ? 1 + Math.sin(state.time * 18) * 0.12 : 1;
+
+          ctx.save();
+          ctx.translate(slot.x, slot.y + 3);
+          ctx.scale(pulseScale, pulseScale);
+          ctx.fillStyle = isHeld ? '#d6f5fb' : info.bg;
+          ctx.strokeStyle = slot.pulse > 0 ? '#f47c20' : (isHeld ? '#00a8c6' : OUTLINE);
+          ctx.lineWidth = slot.pulse > 0 || isHeld ? 4 : 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, slot.r - 4, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          drawToolIcon(ctx, slot.tool, 0, 0, 17);
+          ctx.restore();
+        }
+      }
+
+      function drawStation(st) {
+        ctx.save();
+        // Shadow
+        ctx.fillStyle = 'rgba(43,58,66,0.13)';
+        roundRectPath(ctx, st.x - st.w / 2, st.y - st.h / 2 + 7, st.w, st.h, 24);
+        ctx.fill();
+
+        // Card base
+        ctx.fillStyle = st.bg;
+        ctx.strokeStyle = st.task ? st.accent : OUTLINE;
+        ctx.lineWidth = st.task ? 4 : 3.2;
+        roundRectPath(ctx, st.x - st.w / 2, st.y - st.h / 2, st.w, st.h, 24);
+        ctx.fill(); ctx.stroke();
+
+        // Cozy station props
+        ctx.font = '32px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const emoji = st.id === 'espresso' ? '☕'
+                    : st.id === 'planter'  ? '🪴'
+                    : st.id === 'kiosk'    ? '🖥️'
+                    : st.id === 'lamp'     ? '🛋️'
+                    : '🛎️';
+        ctx.fillText(emoji, st.x, st.y - 6);
+
+        // Station label
+        ctx.fillStyle = OUTLINE;
+        ctx.font = '800 13px Nunito, sans-serif';
+        ctx.fillText(st.name, st.x, st.y + 32);
+
+        // Active Task Floating Patience Ring
+        if (st.task) {
+          const pct = Math.max(0, st.task.timeLeft / st.task.maxTime);
+          const ringColor = pct > 0.55 ? '#28b463' : pct > 0.28 ? '#f4b400' : '#e63946';
+          const rx = st.x;
+          const ry = st.y - st.h / 2 - 14;
+          const bob = Math.sin(state.time * 6 + st.x) * 3;
+          const popScale = 1 + st.task.popAnim * 0.25;
+
+          ctx.save();
+          ctx.translate(rx, ry + bob);
+          ctx.scale(popScale, popScale);
+          // Background disc
+          ctx.fillStyle = '#fffcf5';
+          ctx.strokeStyle = OUTLINE;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 27, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          // Progress arc
+          ctx.strokeStyle = ringColor;
+          ctx.lineWidth = 6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, 21.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+          ctx.stroke();
+          // Icon
+          drawToolIcon(ctx, st.need || 'wave', 0, 0, 14);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      function drawQueuePaths() {
+        if (!state.queue.length) return;
+        ctx.save();
+        ctx.setLineDash([8, 8]);
+        ctx.strokeStyle = 'rgba(0, 168, 198, 0.72)';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(state.calbot.x, state.calbot.y);
+        for (const q of state.queue) ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        state.queue.forEach((q, idx) => {
+          ctx.fillStyle = '#00a8c6';
+          ctx.strokeStyle = OUTLINE;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, 13, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fff';
+          ctx.font = '800 12px Nunito, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(idx + 1), q.x, q.y + 0.5);
+        });
+        ctx.restore();
+      }
+
+      // ============================================================
+      // MAIN RENDER
+      // ============================================================
+      function render() {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+        ctx.translate(viewOffsetX, viewOffsetY);
+        ctx.scale(viewScale, viewScale);
+
+        drawSolarpunkHub();
+        drawQueuePaths();
+        drawBench();
+        STATIONS.forEach(drawStation);
+
+        // Draw dust underneath CalBot
+        for (const p of state.particles) {
+          if (p.kind !== 'dust') continue;
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Draw CalBot
+        drawCalBot(ctx, state.calbot.x, state.calbot.y, {
+          scale: 0.92,
+          holding: state.calbot.holding,
+          animState: state.calbot.animState,
+          facing: state.calbot.facing,
+          lean: state.calbot.lean,
+          wheelAngle: state.calbot.wheelAngle,
+          bobPhase: state.calbot.bobPhase,
+          blinking: state.calbot.blinking,
+          bubble: state.calbot.bubble
+        });
+
+        // Foreground confetti / sparkles
+        for (const p of state.particles) {
+          if (p.kind === 'dust') continue;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          if (p.kind === 'confetti') {
+            ctx.fillRect(-p.r, -p.r * 0.55, p.r * 2, p.r * 1.1);
+          } else {
+            ctx.beginPath();
+            ctx.arc(0, 0, p.r * 0.75, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Floating Score Popups
+        for (const p of state.popups) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.font = `700 ${p.size}px Fredoka, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = OUTLINE;
+          ctx.strokeText(p.text, p.x, p.y);
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.text, p.x, p.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // Render celebrating CalBot on End Overlay
+        if (state.mode === 'ended') {
+          endCtx.clearRect(0, 0, endCanvas.width, endCanvas.height);
+          drawCalBot(endCtx, 90, 148, {
+            scale: 1.18,
+            animState: 'celebrate',
+            facing: 1,
+            bobPhase: state.time * 4,
+            blinking: state.calbot.blinking
+          });
+        }
+      }
+
+      // ============================================================
+      // GAME LOOP
+      // ============================================================
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      window.onload = () => {
+        resize();
+        renderHearts();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
